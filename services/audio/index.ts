@@ -39,6 +39,9 @@ export * from './playbackService';
 export * from './recordingService';
 export * from './types';
 
+// Utilities
+export * from './utils';
+
 // React Hooks (optional - only needed if using React)
 export * from './hooks';
 

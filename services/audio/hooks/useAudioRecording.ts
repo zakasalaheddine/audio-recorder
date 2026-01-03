@@ -40,6 +40,7 @@ export interface UseAudioRecordingReturn {
   stopRecording: () => Promise<void>;
   pauseRecording: () => void;
   saveRecording: (name?: string) => Promise<Recording | null>;
+  saveRecordingAsTemporary: (name?: string) => Promise<Recording | null>;
   discardRecording: () => Promise<void>;
   
   // State
@@ -164,6 +165,25 @@ export function useAudioRecording(
     }
   };
 
+  const saveRecordingAsTemporary = async (name?: string): Promise<Recording | null> => {
+    try {
+      setIsLoading(true);
+      const recording = await recordingServiceRef.current?.saveRecordingAsTemporary(name);
+      if (recording && onRecordingSaved) {
+        onRecordingSaved(recording);
+      }
+      return recording || null;
+    } catch (error) {
+      const err = error instanceof Error ? error : new Error('Failed to save temporary recording');
+      if (onError) {
+        onError(err);
+      }
+      throw err;
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const discardRecording = async () => {
     try {
       setIsLoading(true);
@@ -190,6 +210,7 @@ export function useAudioRecording(
     stopRecording,
     pauseRecording,
     saveRecording,
+    saveRecordingAsTemporary,
     discardRecording,
     state,
     hasPermission,

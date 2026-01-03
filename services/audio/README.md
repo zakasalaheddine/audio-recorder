@@ -461,6 +461,69 @@ function AudioRecorderApp() {
 }
 ```
 
+## 🗑️ Temporary Recordings
+
+The service supports temporary recordings that are automatically cleaned up when the app closes. Temporary recordings are stored in the cache directory and can be deleted by the system when storage is low.
+
+### Using Temporary Recordings
+
+```tsx
+import { useAudioRecording, useAudioRecordings } from './services/audio';
+
+function MyComponent() {
+  const recording = useAudioRecording();
+  const recordings = useAudioRecordings();
+
+  // Save as temporary (will be cleaned up on app close)
+  const saveAsTemporary = async () => {
+    await recording.saveRecordingAsTemporary('Temp Recording');
+  };
+
+  // Convert temporary to permanent
+  const makePermanent = async (tempRecording) => {
+    await recordings.convertTemporaryToPermanent(tempRecording);
+  };
+
+  // Clean up all temporary recordings manually
+  const cleanup = async () => {
+    await recordings.cleanupTemporaryRecordings();
+  };
+
+  return (
+    <View>
+      <Button title="Save Temporary" onPress={saveAsTemporary} />
+      <Button title="Cleanup Temp" onPress={cleanup} />
+      
+      {/* Show temporary recordings */}
+      {recordings.temporaryRecordings.map(rec => (
+        <View key={rec.id}>
+          <Text>{rec.name} (Temporary)</Text>
+          <Button title="Make Permanent" onPress={() => makePermanent(rec)} />
+        </View>
+      ))}
+    </View>
+  );
+}
+```
+
+### Cleanup on App Start
+
+To automatically clean up temporary recordings when the app starts:
+
+```tsx
+import { useEffect } from 'react';
+import { cleanupTemporaryRecordings } from './services/audio';
+
+function App() {
+  useEffect(() => {
+    // Clean up temporary recordings from previous session
+    cleanupTemporaryRecordings().catch(console.error);
+  }, []);
+
+  return <YourApp />;
+}
+```
+
 ## 📋 Notes
 
 - ✅ **Self-contained**: All code is in the `audio` folder - just copy and paste!
@@ -471,6 +534,7 @@ function AudioRecorderApp() {
 - ✅ **Automatic cleanup**: Resources are cleaned up on unmount
 - ✅ **Permission handling**: Automatically requests permissions when needed
 - ✅ **Audio mode management**: Handles iOS audio mode configuration automatically
+- ✅ **Temporary recordings**: Support for temporary recordings that are cleaned up on app close
 
 ## 📁 File Structure
 

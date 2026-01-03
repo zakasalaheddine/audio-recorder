@@ -10,6 +10,7 @@ export interface Recording {
   name: string;
   duration: number;
   createdAt: Date;
+  isTemporary?: boolean; // If true, recording will be cleaned up when app closes
 }
 
 export interface RecordingMetadata {
@@ -39,5 +40,7 @@ export interface PlaybackState {
 
 export interface AudioServiceConfig {
   recordingsDirectory?: string;
+  temporaryRecordingsDirectory?: string;
   metadataFileName?: string;
+  temporaryMetadataFileName?: string;
 }

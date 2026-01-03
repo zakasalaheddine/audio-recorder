@@ -125,9 +125,23 @@ export class AudioRecordingService {
   }
 
   /**
-   * Saves the current recording
+   * Saves the current recording (permanent)
    */
   async saveRecording(name?: string): Promise<Recording> {
+    return this.saveRecordingAs(name, false);
+  }
+
+  /**
+   * Saves the current recording as temporary
+   */
+  async saveRecordingAsTemporary(name?: string): Promise<Recording> {
+    return this.saveRecordingAs(name, true);
+  }
+
+  /**
+   * Saves the current recording (with option for temporary)
+   */
+  private async saveRecordingAs(name: string | undefined, isTemporary: boolean): Promise<Recording> {
     try {
       const uri = this.recorder.uri;
       if (!uri) {
@@ -136,7 +150,11 @@ export class AudioRecordingService {
 
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
       const fileName = `recording-${timestamp}.m4a`;
-      const newUri = await this.fileService.moveRecordingFile(uri, fileName);
+      
+      // Move to appropriate directory based on temporary flag
+      const newUri = isTemporary
+        ? await this.fileService.moveTemporaryRecordingFile(uri, fileName)
+        : await this.fileService.moveRecordingFile(uri, fileName);
 
       const recording: Recording = {
         id: timestamp,
@@ -144,12 +162,19 @@ export class AudioRecordingService {
         name: name || `Recording ${new Date().toLocaleString()}`,
         duration: this.currentDuration,
         createdAt: new Date(),
+        isTemporary,
       };
 
       // Load existing recordings, add new one, and save
-      const recordings = await this.fileService.loadRecordings();
-      recordings.unshift(recording);
-      await this.fileService.saveRecordingMetadata(recordings);
+      if (isTemporary) {
+        const recordings = await this.fileService.loadTemporaryRecordings();
+        recordings.unshift(recording);
+        await this.fileService.saveTemporaryRecordingMetadata(recordings);
+      } else {
+        const recordings = await this.fileService.loadRecordings();
+        recordings.unshift(recording);
+        await this.fileService.saveRecordingMetadata(recordings);
+      }
 
       return recording;
     } catch (error) {
