@@ -1,21 +1,4 @@
 import {
-  AudioModule,
-  createAudioPlayer,
-  RecordingPresets,
-  setAudioModeAsync,
-  useAudioRecorder,
-} from 'expo-audio';
-import {
-  deleteAsync,
-  documentDirectory,
-  getInfoAsync,
-  makeDirectoryAsync,
-  moveAsync,
-  readAsStringAsync,
-  writeAsStringAsync,
-} from 'expo-file-system/legacy';
-import { useEffect, useRef, useState } from 'react';
-import {
   Alert,
   FlatList,
   SafeAreaView,
@@ -28,17 +11,12 @@ import {
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useColorScheme } from '@/hooks/use-color-scheme';
-
-interface Recording {
-  id: string;
-  uri: string;
-  name: string;
-  duration: number;
-  createdAt: Date;
-}
-
-const RECORDINGS_DIR = `${documentDirectory || ''}recordings/`;
-const METADATA_FILE = `${documentDirectory || ''}recordings_metadata.json`;
+import {
+  useAudioPlayback,
+  useAudioRecording,
+  useAudioRecordings,
+  type Recording,
+} from '@/services/audio';
 
 function formatTime(seconds: number): string {
   const hrs = Math.floor(seconds / 3600);
@@ -47,226 +25,42 @@ function formatTime(seconds: number): string {
   return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-async function ensureRecordingsDir() {
-  const dirInfo = await getInfoAsync(RECORDINGS_DIR);
-  if (!dirInfo.exists) {
-    await makeDirectoryAsync(RECORDINGS_DIR, { intermediates: true });
-  }
-}
-
-async function loadRecordings(): Promise<Recording[]> {
-  try {
-    await ensureRecordingsDir();
-    const fileInfo = await getInfoAsync(METADATA_FILE);
-    if (!fileInfo.exists) {
-      return [];
-    }
-    const content = await readAsStringAsync(METADATA_FILE);
-    const recordings = JSON.parse(content);
-    return recordings.map((r: any) => ({
-      ...r,
-      createdAt: new Date(r.createdAt),
-    }));
-  } catch (error) {
-    console.error('Error loading recordings:', error);
-    return [];
-  }
-}
-
-async function saveRecordingMetadata(recordings: Recording[]) {
-  try {
-    await ensureRecordingsDir();
-    await writeAsStringAsync(
-      METADATA_FILE,
-      JSON.stringify(recordings, null, 2)
-    );
-  } catch (error) {
-    console.error('Error saving metadata:', error);
-  }
-}
-
-async function deleteRecordingFile(uri: string) {
-  try {
-    const fileInfo = await getInfoAsync(uri);
-    if (fileInfo.exists) {
-      await deleteAsync(uri);
-    }
-  } catch (error) {
-    console.error('Error deleting file:', error);
-  }
-}
-
 export default function RecordingScreen() {
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
 
-  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const [isRecording, setIsRecording] = useState(false);
-  const [isPaused, setIsPaused] = useState(false);
-  const [hasUnsavedRecording, setHasUnsavedRecording] = useState(false);
-  const [recordings, setRecordings] = useState<Recording[]>([]);
-  const [playingId, setPlayingId] = useState<string | null>(null);
-  const [recordingDuration, setRecordingDuration] = useState(0);
-  const [hasPermission, setHasPermission] = useState<boolean | null>(null);
-
-  const durationIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const startTimeRef = useRef<number>(0);
-
-  // Request microphone permission on mount
-  useEffect(() => {
-    (async () => {
-      try {
-        const status = await AudioModule.requestRecordingPermissionsAsync();
-        setHasPermission(status.granted);
-        if (!status.granted) {
-          Alert.alert(
-            'Permission Required',
-            'Please grant microphone permission to record audio.',
-            [{ text: 'OK' }]
-          );
-        }
-      } catch (error) {
-        console.error('Error requesting permissions:', error);
-        setHasPermission(false);
-      }
-    })();
-  }, []);
-
-  // Load saved recordings on mount
-  useEffect(() => {
-    loadRecordings().then(setRecordings);
-  }, []);
-
-  // Timer effect
-  useEffect(() => {
-    if (isRecording && !isPaused) {
-      startTimeRef.current = Date.now() - recordingDuration * 1000;
-      durationIntervalRef.current = setInterval(() => {
-        const elapsed = (Date.now() - startTimeRef.current) / 1000;
-        setRecordingDuration(elapsed);
-      }, 100);
-    } else {
-      if (durationIntervalRef.current) {
-        clearInterval(durationIntervalRef.current);
-        durationIntervalRef.current = null;
-      }
-    }
-
-    return () => {
-      if (durationIntervalRef.current) {
-        clearInterval(durationIntervalRef.current);
-      }
-    };
-  }, [isRecording, isPaused, recordingDuration]);
-
-  const startRecording = async () => {
-    if (!hasPermission) {
-      Alert.alert('Permission Required', 'Microphone permission is required to record.');
-      return;
-    }
-
-    try {
-      // Set audio mode to allow recording (required on iOS)
-      await setAudioModeAsync({
-        allowsRecording: true,
-        playsInSilentMode: true,
-      });
-
-      await audioRecorder.prepareToRecordAsync();
-      audioRecorder.record();
-      setIsRecording(true);
-      setIsPaused(false);
-      setRecordingDuration(0);
-      startTimeRef.current = Date.now();
-    } catch (error) {
-      console.error('Error starting recording:', error);
-      Alert.alert('Error', 'Failed to start recording.');
-    }
-  };
-
-  const pauseRecording = () => {
-    if (isPaused) {
-      audioRecorder.record();
-      setIsPaused(false);
-      startTimeRef.current = Date.now() - recordingDuration * 1000;
-    } else {
-      audioRecorder.pause();
-      setIsPaused(true);
-    }
-  };
-
-  const stopRecording = async () => {
-    try {
-      await audioRecorder.stop();
-      setIsRecording(false);
-      setIsPaused(false);
-      if (audioRecorder.uri) {
-        setHasUnsavedRecording(true);
-      }
-      // Reset audio mode after recording stops (allows normal playback)
-      await setAudioModeAsync({
-        allowsRecording: false,
-        playsInSilentMode: true,
-      });
-    } catch (error) {
-      console.error('Error stopping recording:', error);
-    }
-  };
-
-  const saveRecording = async () => {
-    try {
-      const uri = audioRecorder.uri;
-      if (!uri) {
-        Alert.alert('Error', 'No recording to save.');
-        return;
-      }
-
-      await ensureRecordingsDir();
-      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const fileName = `recording-${timestamp}.m4a`;
-      const newUri = `${RECORDINGS_DIR}${fileName}`;
-
-      // Move the recording to our recordings directory
-      await moveAsync({
-        from: uri,
-        to: newUri,
-      });
-
-      const newRecording: Recording = {
-        id: timestamp,
-        uri: newUri,
-        name: `Recording ${new Date().toLocaleString()}`,
-        duration: recordingDuration,
-        createdAt: new Date(),
-      };
-
-      const updatedRecordings = [newRecording, ...recordings];
-      setRecordings(updatedRecordings);
-      await saveRecordingMetadata(updatedRecordings);
-
-      setHasUnsavedRecording(false);
-      setRecordingDuration(0);
+  // Use the audio recording hook
+  const {
+    startRecording,
+    stopRecording,
+    pauseRecording,
+    saveRecording,
+    discardRecording,
+    state: recordingState,
+  } = useAudioRecording({
+    onRecordingSaved: () => {
       Alert.alert('Success', 'Recording saved successfully!');
-    } catch (error) {
-      console.error('Error saving recording:', error);
-      Alert.alert('Error', 'Failed to save recording.');
-    }
-  };
+      recordings.refreshRecordings();
+    },
+    onError: (error) => {
+      Alert.alert('Error', error.message);
+    },
+  });
 
-  const discardRecording = async () => {
-    try {
-      if (audioRecorder.uri) {
-        await deleteRecordingFile(audioRecorder.uri);
-      }
-      setHasUnsavedRecording(false);
-      setRecordingDuration(0);
-    } catch (error) {
-      console.error('Error discarding recording:', error);
-    }
-  };
+  // Use the audio playback hook
+  const { togglePlayback, isPlaying } = useAudioPlayback({
+    onError: (error) => {
+      Alert.alert('Error', error.message);
+    },
+  });
+
+  // Use the recordings list hook
+  const recordings = useAudioRecordings();
+
+  const hasUnsavedRecording = recordingState.uri !== null && !recordingState.isRecording;
 
   const handleRecordButtonPress = async () => {
-    if (isRecording) {
+    if (recordingState.isRecording) {
       await stopRecording();
     } else {
       // If there's an unsaved recording, discard it first
@@ -292,8 +86,12 @@ export default function RecordingScreen() {
     }
   };
 
-  const handleSave = () => {
-    saveRecording();
+  const handleSave = async () => {
+    try {
+      await saveRecording();
+    } catch {
+      // Error is handled by the hook's onError callback
+    }
   };
 
   const handleDiscard = () => {
@@ -307,8 +105,8 @@ export default function RecordingScreen() {
     );
   };
 
-  const deleteRecording = async (id: string) => {
-    const recording = recordings.find((r) => r.id === id);
+  const handleDeleteRecording = async (id: string) => {
+    const recording = recordings.recordings.find((r) => r.id === id);
     if (!recording) return;
 
     Alert.alert(
@@ -321,12 +119,8 @@ export default function RecordingScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              await deleteRecordingFile(recording.uri);
-              const updatedRecordings = recordings.filter((r) => r.id !== id);
-              setRecordings(updatedRecordings);
-              await saveRecordingMetadata(updatedRecordings);
-            } catch (error) {
-              console.error('Error deleting recording:', error);
+              await recordings.deleteRecording(id);
+            } catch {
               Alert.alert('Error', 'Failed to delete recording.');
             }
           },
@@ -335,125 +129,8 @@ export default function RecordingScreen() {
     );
   };
 
-  const currentPlayerRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-
-  const togglePlayback = async (item: Recording) => {
-    try {
-      if (playingId === item.id) {
-        // Toggle current recording
-        if (currentPlayerRef.current) {
-          if (currentPlayerRef.current.playing) {
-            currentPlayerRef.current.pause();
-            setIsPlaying(false);
-          } else {
-            await currentPlayerRef.current.play();
-            setIsPlaying(true);
-          }
-        }
-      } else {
-        // Stop current and start new
-        if (currentPlayerRef.current) {
-          currentPlayerRef.current.pause();
-          currentPlayerRef.current.release();
-          currentPlayerRef.current = null;
-        }
-        
-        // Verify file exists before creating player
-        const fileInfo = await getInfoAsync(item.uri);
-        if (!fileInfo.exists) {
-          Alert.alert('Error', 'Recording file not found.');
-          return;
-        }
-        
-        // Ensure audio mode allows playback (not recording mode)
-        await setAudioModeAsync({
-          allowsRecording: false,
-          playsInSilentMode: true,
-        });
-        
-        // Create new player with the recording URI
-        const newPlayer = createAudioPlayer(item.uri);
-        currentPlayerRef.current = newPlayer;
-        setPlayingId(item.id);
-        
-        // Wait for player to load and be ready, then play
-        try {
-          // Poll until player is ready (has loaded the source)
-          let attempts = 0;
-          const maxAttempts = 50; // 5 seconds max wait
-          
-          while (attempts < maxAttempts) {
-            const status = newPlayer.currentStatus;
-            if (status.isLoaded) {
-              await newPlayer.play();
-              setIsPlaying(true);
-              return;
-            }
-            await new Promise(resolve => setTimeout(resolve, 100));
-            attempts++;
-          }
-          
-          // If still not loaded, try playing anyway
-          await newPlayer.play();
-          setIsPlaying(true);
-        } catch (error) {
-          console.error('Error playing audio:', error);
-          console.error('URI:', item.uri);
-          Alert.alert('Error', `Failed to play recording: ${error instanceof Error ? error.message : 'Unknown error'}`);
-          setPlayingId(null);
-          setIsPlaying(false);
-          if (currentPlayerRef.current) {
-            currentPlayerRef.current.release();
-            currentPlayerRef.current = null;
-          }
-        }
-      }
-    } catch (error) {
-      console.error('Error in togglePlayback:', error);
-      Alert.alert('Error', `Failed to play recording: ${error instanceof Error ? error.message : 'Unknown error'}`);
-    }
-  };
-
-  // Monitor playback status
-  useEffect(() => {
-    if (!currentPlayerRef.current || !playingId) {
-      return;
-    }
-
-    const checkStatus = setInterval(() => {
-      if (currentPlayerRef.current) {
-        const playing = currentPlayerRef.current.playing;
-        setIsPlaying(playing);
-        
-        // If playback finished, reset state
-        if (!playing && playingId) {
-          const status = currentPlayerRef.current.currentStatus;
-          // Check if playback completed (reached end)
-          if (status.duration > 0 && Math.abs(status.currentTime - status.duration) < 0.1) {
-            setPlayingId(null);
-            setIsPlaying(false);
-            currentPlayerRef.current.release();
-            currentPlayerRef.current = null;
-          }
-        }
-      }
-    }, 100);
-
-    return () => clearInterval(checkStatus);
-  }, [playingId]);
-
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      if (currentPlayerRef.current) {
-        currentPlayerRef.current.release();
-      }
-    };
-  }, []);
-
   const RecordingItem = ({ item }: { item: Recording }) => {
-    const itemIsPlaying = playingId === item.id && isPlaying;
+    const itemIsPlaying = isPlaying(item.id);
 
     return (
       <View style={[styles.recordingItem, isDark && styles.recordingItemDark]}>
@@ -481,7 +158,7 @@ export default function RecordingScreen() {
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.deleteButton}
-            onPress={() => deleteRecording(item.id)}
+            onPress={() => handleDeleteRecording(item.id)}
           >
             <ThemedText style={styles.deleteButtonText}>Delete</ThemedText>
           </TouchableOpacity>
@@ -501,20 +178,25 @@ export default function RecordingScreen() {
         {/* Timer Display */}
         <View style={styles.timerContainer}>
           <Text style={[styles.timer, isDark && styles.timerDark]}>
-            {formatTime(recordingDuration)}
+            {formatTime(recordingState.duration)}
           </Text>
-          {isRecording && (
+          {recordingState.isRecording && (
             <View style={styles.recordingIndicator}>
-              <View style={[styles.recordingDot, isPaused && styles.pausedDot]} />
+              <View
+                style={[
+                  styles.recordingDot,
+                  recordingState.isPaused && styles.pausedDot,
+                ]}
+              />
               <ThemedText style={styles.recordingText}>
-                {isPaused ? 'Paused' : 'Recording'}
+                {recordingState.isPaused ? 'Paused' : 'Recording'}
               </ThemedText>
             </View>
           )}
         </View>
 
         {/* Waveform Placeholder */}
-        {!isRecording && recordings.length === 0 && (
+        {!recordingState.isRecording && recordings.recordings.length === 0 && (
           <View style={styles.waveformContainer}>
             <View style={styles.waveform}>
               {[...Array(30)].map((_, i) => (
@@ -535,13 +217,15 @@ export default function RecordingScreen() {
 
         {/* Controls */}
         <View style={styles.controlsContainer}>
-          {isRecording && (
+          {recordingState.isRecording && (
             <TouchableOpacity
               style={[styles.controlButton, styles.secondaryButton]}
               onPress={pauseRecording}
             >
-              <View style={isPaused ? styles.playIcon : styles.pauseIcon}>
-                {isPaused ? (
+              <View
+                style={recordingState.isPaused ? styles.playIcon : styles.pauseIcon}
+              >
+                {recordingState.isPaused ? (
                   <View style={styles.playTriangle} />
                 ) : (
                   <>
@@ -554,13 +238,21 @@ export default function RecordingScreen() {
           )}
 
           <TouchableOpacity
-            style={[styles.recordButton, isRecording && styles.recordButtonActive]}
+            style={[
+              styles.recordButton,
+              recordingState.isRecording && styles.recordButtonActive,
+            ]}
             onPress={handleRecordButtonPress}
           >
-            <View style={[styles.recordButtonInner, isRecording && styles.stopIcon]} />
+            <View
+              style={[
+                styles.recordButtonInner,
+                recordingState.isRecording && styles.stopIcon,
+              ]}
+            />
           </TouchableOpacity>
 
-          {(isRecording || hasUnsavedRecording) && (
+          {(recordingState.isRecording || hasUnsavedRecording) && (
             <TouchableOpacity
               style={[styles.controlButton, styles.secondaryButton]}
               onPress={handleSave}
@@ -576,7 +268,7 @@ export default function RecordingScreen() {
         {/* Hint Text */}
         <View style={styles.hintContainer}>
           <ThemedText style={styles.hintText}>
-            {isRecording
+            {recordingState.isRecording
               ? 'Tap the checkmark to save or stop to discard'
               : hasUnsavedRecording
               ? 'Tap the checkmark to save or record again to discard'
@@ -585,25 +277,27 @@ export default function RecordingScreen() {
         </View>
 
         {/* Discard button for unsaved recordings */}
-        {hasUnsavedRecording && !isRecording && (
+        {hasUnsavedRecording && !recordingState.isRecording && (
           <View style={styles.discardContainer}>
             <TouchableOpacity
               style={styles.discardButton}
               onPress={handleDiscard}
             >
-              <ThemedText style={styles.discardButtonText}>Discard Recording</ThemedText>
+              <ThemedText style={styles.discardButtonText}>
+                Discard Recording
+              </ThemedText>
             </TouchableOpacity>
           </View>
         )}
 
         {/* Recordings List */}
-        {recordings.length > 0 && (
+        {recordings.recordings.length > 0 && (
           <View style={styles.recordingsContainer}>
             <ThemedText type="subtitle" style={styles.recordingsTitle}>
               Saved Recordings
             </ThemedText>
             <FlatList
-              data={recordings}
+              data={recordings.recordings}
               keyExtractor={(item) => item.id}
               renderItem={({ item }) => <RecordingItem item={item} />}
               style={styles.recordingsList}
