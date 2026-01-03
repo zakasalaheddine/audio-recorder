@@ -188,10 +188,13 @@ export class AudioRecordingService {
    */
   async discardRecording(): Promise<void> {
     try {
+      const uri = this.recorder.uri;
       await this.stopRecording();
-      if (this.recorder.uri) {
-        await this.fileService.deleteRecordingFile(this.recorder.uri);
+      if (uri) {
+        await this.fileService.deleteRecordingFile(uri);
       }
+      // Clear the recorder URI after deletion
+      this.recorder.uri = null;
       this.currentDuration = 0;
       this.notifyStateChange({
         isRecording: false,

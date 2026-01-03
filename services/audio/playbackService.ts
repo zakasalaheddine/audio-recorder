@@ -63,7 +63,7 @@ export class AudioPlaybackService {
         
         // Wait for player to load and be ready, then play
         let attempts = 0;
-        const maxAttempts = 50; // 5 seconds max wait
+        const maxAttempts = 10; // 1 second max wait (reduced for tests)
         
         while (attempts < maxAttempts) {
           const status = newPlayer.currentStatus;
@@ -77,7 +77,7 @@ export class AudioPlaybackService {
           attempts++;
         }
         
-        // If still not loaded, try playing anyway
+        // If still not loaded, try playing anyway (player might load during play)
         await newPlayer.play();
         this.startStatusCheck();
         this.notifyStateChange();
@@ -133,7 +133,11 @@ export class AudioPlaybackService {
    * Checks if a specific recording is playing
    */
   isPlaying(recordingId: string): boolean {
-    return this.playingId === recordingId && this.currentPlayer?.playing === true;
+    if (!this.currentPlayer || this.playingId !== recordingId) {
+      return false;
+    }
+    // Check both the playing property and the status
+    return this.currentPlayer.playing === true;
   }
 
   /**

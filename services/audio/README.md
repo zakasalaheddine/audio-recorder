@@ -27,10 +27,18 @@ your-project/
           │   ├── useAudioPlayback.ts
           │   ├── useAudioRecordings.ts
           │   └── index.ts
+          ├── __tests__/
+          │   ├── setup.ts
+          │   ├── fileService.test.ts
+          │   ├── recordingService.test.ts
+          │   ├── playbackService.test.ts
+          │   ├── integration.test.ts
+          │   └── README.md
           ├── fileService.ts
           ├── playbackService.ts
           ├── recordingService.ts
           ├── types.ts
+          ├── utils.ts
           ├── index.ts
           └── README.md
 ```
@@ -524,6 +532,38 @@ function App() {
 }
 ```
 
+## 🧪 Testing
+
+The service includes comprehensive integration tests to ensure everything works as expected.
+
+### Running Tests
+
+```bash
+# Run all tests
+npm test
+
+# Run only audio service tests
+npm run test:audio
+
+# Run tests in watch mode
+npm run test:watch
+
+# Run tests with coverage
+npm run test:coverage
+```
+
+### Test Coverage
+
+The test suite covers:
+- ✅ File service operations (save, load, delete, cleanup)
+- ✅ Recording service (start, stop, pause, save)
+- ✅ Playback service (play, pause, stop, switch)
+- ✅ Full integration flows
+- ✅ Temporary recordings
+- ✅ Error handling
+
+See `__tests__/README.md` for detailed testing documentation.
+
 ## 📋 Notes
 
 - ✅ **Self-contained**: All code is in the `audio` folder - just copy and paste!
@@ -535,6 +575,7 @@ function App() {
 - ✅ **Permission handling**: Automatically requests permissions when needed
 - ✅ **Audio mode management**: Handles iOS audio mode configuration automatically
 - ✅ **Temporary recordings**: Support for temporary recordings that are cleaned up on app close
+- ✅ **Fully tested**: Comprehensive integration tests included
 
 ## 📁 File Structure
 
@@ -545,10 +586,18 @@ services/audio/
 │   ├── useAudioPlayback.ts
 │   ├── useAudioRecordings.ts
 │   └── index.ts
+├── __tests__/                # Integration tests
+│   ├── setup.ts
+│   ├── fileService.test.ts
+│   ├── recordingService.test.ts
+│   ├── playbackService.test.ts
+│   ├── integration.test.ts
+│   └── README.md
 ├── fileService.ts            # File management service
 ├── playbackService.ts         # Playback service
 ├── recordingService.ts        # Recording service
 ├── types.ts                  # TypeScript types
+├── utils.ts                  # Utility functions
 ├── index.ts                  # Main exports
 └── README.md                 # This file
 ```

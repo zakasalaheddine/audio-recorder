@@ -41,3 +41,11 @@ app-example
 # generated native folders
 /ios
 /android
+
+# Testing
+coverage/
+.nyc_output/
+*.lcov
+
+# Jest
+.jest/
